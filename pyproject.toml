@@ -1,0 +1,51 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "medusa-agent"
+version = "0.1.0"
+description = "Hybrid neuro-symbolic agentic email pipeline"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+authors = [{name = "Wong Kai Shen"}]
+dependencies = [
+  "mcp>=1.0",
+  "anthropic>=0.40",
+  "google-genai>=1.0",
+  "ollama>=0.4",
+  "cryptography>=43.0",
+  "google-api-python-client>=2.0",
+  "google-auth-oauthlib>=1.2",
+  "google-auth>=2.30",
+  "click>=8.1",
+  "rich>=13.0",
+  "pydantic>=2.0",
+  "pydantic-settings>=2.0",
+  "jsonschema>=4.20",
+  "requests>=2.31",
+  "textual>=0.80",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+  "pytest-asyncio>=0.24",
+  "freezegun>=1.5",
+  "ruff>=0.6",
+]
+
+[project.scripts]
+medusa = "medusa.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/medusa"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

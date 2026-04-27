@@ -1,0 +1,34 @@
+[scan]
+window = "30d"
+max_messages = 2000
+classify_batch_size = 25
+
+[caps]
+max_writes_per_run = 50
+validator_batch_max = 200
+
+[slm]
+provider = "ollama"
+model = "gemma3:4b"
+base_url = "http://localhost:11434"
+confidence_floor = 0.70
+
+[big_llm]
+# provider options: "google" (Gemini), "anthropic" (Claude). Only one needs an API key.
+provider = "google"
+model = "gemini-2.5-flash"
+# Alternative:
+# provider = "anthropic"
+# model   = "claude-haiku-4-5-20251001"
+
+[heuristics]
+bulk_sender_domains = [
+  "mailchimp.com", "sendgrid.net", "mailgun.org",
+  "amazonses.com", "salesforce.com", "constantcontact.com"
+]
+
+[paths]
+state_dir = "~/.medusa"
+
+[options]
+rfc8058_unsubscribe = false

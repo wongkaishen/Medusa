@@ -1,0 +1,42 @@
+[
+  {
+    "id": "promo1",
+    "from": "newsletter@vercel.com",
+    "subject": "This week in Vercel",
+    "snippet": "New deploys, edge runtime, and...",
+    "list_unsubscribe": "<https://example.com/unsub>, <mailto:unsub@vercel.com>",
+    "list_unsubscribe_post": "List-Unsubscribe=One-Click"
+  },
+  {
+    "id": "promo2",
+    "from": "deals@store.amazonses.com",
+    "subject": "70% off everything!",
+    "snippet": "Limited-time discount...",
+    "list_unsubscribe": null,
+    "list_unsubscribe_post": null
+  },
+  {
+    "id": "personal1",
+    "from": "alice@gmail.com",
+    "subject": "lunch tomorrow?",
+    "snippet": "are you free at noon?",
+    "list_unsubscribe": null,
+    "list_unsubscribe_post": null
+  },
+  {
+    "id": "txn1",
+    "from": "no-reply@bank.com",
+    "subject": "Statement available",
+    "snippet": "Your statement for April is ready.",
+    "list_unsubscribe": null,
+    "list_unsubscribe_post": null
+  },
+  {
+    "id": "ambiguous1",
+    "from": "team@somecompany.com",
+    "subject": "Q2 update",
+    "snippet": "Here's what we're up to this quarter",
+    "list_unsubscribe": null,
+    "list_unsubscribe_post": null
+  }
+]
