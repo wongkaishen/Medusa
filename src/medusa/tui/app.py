@@ -41,6 +41,12 @@ Screen { align: center top; }
 
 #run-detail { border: solid $accent; padding: 1; height: 1fr; }
 
+.cfg-row { height: 3; align: left middle; }
+.cfg-row .cfg-label { width: 26; padding: 1 0 0 0; color: $text-muted; }
+.cfg-row Input, .cfg-row Select { width: 50; }
+.cfg-row Checkbox { width: 50; }
+#cfg-status { padding: 0 0 1 0; }
+
 #cleanup-table { height: 1fr; }
 #cleanup-status { padding: 0 0 1 0; }
 #cleanup-help { padding: 1 0 0 0; }
@@ -128,8 +134,11 @@ class MedusaApp(App):
         self.pop_screen()
 
     def action_pop_to_home(self) -> None:
-        # Pop until only the home screen remains.
-        while len(self.screen_stack) > 1:
+        # Pop until HomeScreen is on top. Textual keeps a default placeholder
+        # screen at stack index 0, so HomeScreen lives at index 1 -- popping
+        # down to len > 1 would leave only the empty placeholder visible
+        # (a black page).
+        while not isinstance(self.screen, HomeScreen) and len(self.screen_stack) > 1:
             self.pop_screen()
 
 

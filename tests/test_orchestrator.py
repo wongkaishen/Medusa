@@ -102,6 +102,81 @@ def test_commit_moves_approved(stubs):
     assert calls.count("move_to_label") == 1
 
 
+def test_body_link_extraction_promotes_uncertain_to_clear_promo(tmp_path):
+    """A message with no header and a non-noreply From, but with an unsub link
+    in the body, must reach the validator (not the SLM)."""
+    import base64
+    from medusa.audit import AuditLog
+    from medusa.config import MedusaConfig
+    from medusa.gateway import Gateway
+    from medusa.idempotency import IdempotencyCache
+    from medusa.runs.writer import RunWriter
+
+    cfg = MedusaConfig()
+    cfg.paths.state_dir = tmp_path
+    audit = AuditLog(tmp_path / "audit.jsonl")
+    idem = IdempotencyCache(tmp_path / "idem.db")
+    shim = MagicMock()
+
+    html = '<a href="https://x.com/u/abc">unsubscribe here</a>'
+    body_b64 = base64.urlsafe_b64encode(html.encode()).decode().rstrip("=")
+
+    def call_tool(name, args):
+        if name == "list_messages":
+            return {
+                "is_error": False,
+                "content": [{"text": json.dumps({
+                    "messages": [{
+                        "id": "m1",
+                        "from": "alice@somecompany.com",  # not noreply
+                        "subject": "interesting question?",
+                        "snippet": "...",
+                        "list_unsubscribe": None,
+                        "list_unsubscribe_post": None,
+                    }],
+                    "next_page_token": None,
+                })}],
+            }
+        if name == "get_message":
+            return {
+                "is_error": False,
+                "content": [{"text": json.dumps({
+                    "id": "m1",
+                    "payload": {"mimeType": "text/html", "body": {"data": body_b64}},
+                })}],
+            }
+        return {"is_error": False, "content": [{"text": "{}"}]}
+
+    shim.call_tool.side_effect = call_tool
+    gw = Gateway(shim_client=shim, audit=audit, idempotency=idem)
+    rw = RunWriter(state_dir=tmp_path)
+    slm = MagicMock()
+    # SLM should never be called for this message (heuristic upgrades to CLEAR_PROMO)
+    slm.classify.side_effect = AssertionError("SLM was called but body link should have promoted to CLEAR_PROMO")
+    big = MagicMock()
+    big.complete.side_effect = [
+        json.dumps({"strategy": "f", "scan_pages": 1, "page_size": 10,
+                    "classify_batch": 25, "stop_conditions": []}),
+        json.dumps({"approved": ["m1"], "rejected": []}),
+        json.dumps({"user_report": "ok", "system_reflection": "ok"}),
+    ]
+    orch = Orchestrator(
+        config=cfg, gateway=gw, writer=rw, slm=slm, big_llm=big,
+        options=OrchestratorOptions(commit=False, rfc8058=False),
+    )
+    orch.run()
+
+    # The classification record should carry the body_unsub_link signal.
+    records = [
+        json.loads(line)
+        for line in (rw.run_dir / "classifications.jsonl").read_text().splitlines()
+    ]
+    assert len(records) == 1
+    assert records[0]["bucket"] == "clear_promo"
+    assert records[0]["signal"] == "body_unsub_link"
+    assert records[0]["uri_host"] == "x.com"
+
+
 def test_commit_trash_action_uses_trash_tool(stubs):
     cfg, gw, rw, slm, big = stubs
     orch = Orchestrator(

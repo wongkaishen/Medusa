@@ -1,0 +1,3 @@
+Run medusa using this command
+
+medusa

@@ -26,6 +26,7 @@ dependencies = [
   "jsonschema>=4.20",
   "requests>=2.31",
   "textual>=0.80",
+  "tomlkit>=0.13",
 ]
 
 [project.optional-dependencies]

@@ -18,6 +18,7 @@ class ValidatorRow:
     source: Literal["heuristic", "slm"]
     slm_confidence: float | None
     slm_reason: str | None
+    body_unsub_uri: str | None = None
 
 
 @dataclass
@@ -50,14 +51,15 @@ Reject (move to rejected) any row that looks like personal correspondence, trans
 
 def _format_table(rows: list[ValidatorRow]) -> str:
     lines = [
-        "| id | sender | subject | snippet | header_unsub | source | slm_conf | slm_reason |",
-        "|----|--------|---------|---------|--------------|--------|----------|------------|",
+        "| id | sender | subject | snippet | header_unsub | body_unsub | source | slm_conf | slm_reason |",
+        "|----|--------|---------|---------|--------------|------------|--------|----------|------------|",
     ]
     for r in rows:
         slm_conf = f"{r.slm_confidence:.2f}" if r.slm_confidence is not None else "-"
+        body_unsub = "yes" if r.body_unsub_uri else "no"
         lines.append(
             f"| {r.id} | {r.sender} | {r.subject[:60]} | {r.snippet[:80]} | "
-            f"{r.header_unsub} | {r.source} | {slm_conf} | "
+            f"{r.header_unsub} | {body_unsub} | {r.source} | {slm_conf} | "
             f"{(r.slm_reason or '-')[:30]} |"
         )
     return "\n".join(lines)

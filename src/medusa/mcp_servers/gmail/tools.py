@@ -1,7 +1,10 @@
 """Gmail REST API wrappers -- used by the MCP shim."""
 from __future__ import annotations
 
+import base64
+import binascii
 import re
+from html.parser import HTMLParser
 from typing import Any
 
 import requests
@@ -102,3 +105,108 @@ def trigger_rfc8058_post_impl(*, uri: str) -> dict[str, Any]:
     """POST `List-Unsubscribe=One-Click` to the URI per RFC 8058."""
     resp = requests.post(uri, data={"List-Unsubscribe": "One-Click"}, timeout=10)
     return {"status_code": resp.status_code, "uri": uri}
+
+
+_BODY_URL_RE = re.compile(r"https?://[^\s<>\"')]+", re.IGNORECASE)
+_TRAILING_PUNCT = ".,;:!?)]}>\""
+
+
+class _UnsubLinkFinder(HTMLParser):
+    """Walk HTML, capture the first <a href> whose anchor text or href contains 'unsubscribe'."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.found: str | None = None
+        self._current_href: str | None = None
+        self._current_text: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if self.found is not None or tag.lower() != "a":
+            return
+        href = next((v for k, v in attrs if k.lower() == "href" and v), None)
+        if not href:
+            return
+        self._current_href = href
+        self._current_text = []
+
+    def handle_data(self, data: str) -> None:
+        if self._current_href is not None:
+            self._current_text.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if self.found is not None or tag.lower() != "a" or self._current_href is None:
+            return
+        text = "".join(self._current_text)
+        href = self._current_href
+        if "unsubscribe" in text.lower() or "unsubscribe" in href.lower():
+            self.found = href
+        self._current_href = None
+        self._current_text = []
+
+
+def _decode_body(part: dict) -> str:
+    raw = part.get("body", {}).get("data") or ""
+    if not raw:
+        return ""
+    try:
+        return base64.urlsafe_b64decode(raw + "===").decode("utf-8", errors="replace")
+    except (binascii.Error, ValueError):
+        return ""
+
+
+def _walk_parts(payload: dict, mime_prefix: str) -> list[dict]:
+    """Recursively collect parts whose mimeType starts with `mime_prefix`."""
+    out: list[dict] = []
+    if payload.get("mimeType", "").startswith(mime_prefix):
+        out.append(payload)
+    for sub in payload.get("parts", []) or []:
+        out.extend(_walk_parts(sub, mime_prefix))
+    return out
+
+
+def _strip_trailing_punct(uri: str) -> str:
+    while uri and uri[-1] in _TRAILING_PUNCT:
+        uri = uri[:-1]
+    return uri
+
+
+def extract_body_unsubscribe_uri(message_full: dict) -> str | None:
+    """Return the first https?:// unsubscribe URL found in the message body, or None.
+
+    Strategy:
+      1. Walk all text/html parts; parse and return the first <a href> whose
+         anchor text or href contains 'unsubscribe' (case-insensitive).
+      2. If nothing in HTML, fall back to a regex over text/plain parts for any
+         http(s) URL containing 'unsubscribe'.
+
+    Returns None on missing/empty payload, decode failure, or no match.
+    """
+    payload = message_full.get("payload") if isinstance(message_full, dict) else None
+    if not isinstance(payload, dict):
+        return None
+
+    for html_part in _walk_parts(payload, "text/html"):
+        body = _decode_body(html_part)
+        if not body:
+            continue
+        finder = _UnsubLinkFinder()
+        try:
+            finder.feed(body)
+            finder.close()
+        except Exception:  # noqa: BLE001 - HTMLParser may raise on weird input
+            continue
+        if finder.found:
+            uri = _strip_trailing_punct(finder.found.strip())
+            if uri.lower().startswith(("http://", "https://")):
+                return uri
+
+    for text_part in _walk_parts(payload, "text/plain"):
+        body = _decode_body(text_part)
+        if not body:
+            continue
+        for match in _BODY_URL_RE.finditer(body):
+            uri = _strip_trailing_punct(match.group(0))
+            if "unsubscribe" in uri.lower():
+                return uri
+
+    return None

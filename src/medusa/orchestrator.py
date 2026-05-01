@@ -162,19 +162,50 @@ class Orchestrator:
             source=source,
             slm_confidence=verdict.confidence if verdict else None,
             slm_reason=verdict.reason if verdict else None,
+            body_unsub_uri=msg.body_unsub_uri,
         )
+
+    def _resolve_uncertain_via_body(self, msg: Message) -> str | None:
+        """Fetch the message body and look for an unsubscribe link.
+
+        Returns the URI on success, None on failure or no match. Never raises:
+        any error (network, parse, missing payload) is treated as "no link".
+        """
+        try:
+            full = self._gw_text("get_message", {"message_id": msg.id})
+            if "_error" in full:
+                return None
+            from medusa.mcp_servers.gmail.tools import extract_body_unsubscribe_uri
+            return extract_body_unsubscribe_uri(full)
+        except Exception:  # noqa: BLE001 - body extraction is best-effort
+            return None
 
     def _classify(self, messages: list[Message]) -> tuple[list[ValidatorRow], list[Message]]:
         validator_queue: list[ValidatorRow] = []
         kept: list[Message] = []
         for msg in messages:
-            bucket = classify_heuristic(msg, self.config.heuristics.bulk_sender_domains)
+            bucket, signal = classify_heuristic(msg, self.config.heuristics.bulk_sender_domains)
+
+            # If the cheap heuristic was uncertain, try body-link extraction
+            # before paying the SLM. Mutates msg.body_unsub_uri on hit so the
+            # validator and downstream stages can see the discovered URI.
+            if bucket == Bucket.UNCERTAIN:
+                body_uri = self._resolve_uncertain_via_body(msg)
+                if body_uri:
+                    msg.body_unsub_uri = body_uri
+                    bucket, signal = Bucket.CLEAR_PROMO, "body_unsub_link"
+
             if bucket == Bucket.CLEAR_PROMO:
                 self._stats["clear_promo"] += 1
                 validator_queue.append(self._row_for(msg, source="heuristic", verdict=None))
-                self.writer.append_classification({
-                    "id": msg.id, "stage": "heuristic", "bucket": bucket.value,
-                })
+                record = {
+                    "id": msg.id, "stage": "heuristic",
+                    "bucket": bucket.value, "signal": signal,
+                }
+                if signal == "body_unsub_link" and msg.body_unsub_uri:
+                    host = msg.body_unsub_uri.split("://", 1)[-1].split("/", 1)[0]
+                    record["uri_host"] = host
+                self.writer.append_classification(record)
                 self.reporter.on_classification(
                     msg_id=msg.id, stage="heuristic", bucket=bucket.value,
                     verdict=None, confidence=None,

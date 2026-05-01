@@ -1,0 +1,20 @@
+{
+	"folders": [
+		{
+			"path": "../DAC"
+		},
+		{
+			"path": "."
+		},
+		{
+			"path": "../Data-collection-and-storage"
+		},
+		{
+			"path": "../chatassistant"
+		}
+	],
+	"settings": {
+		"typescript.tsdk": "frontend/node_modules/typescript/lib",
+		"typescript.enablePromptUseWorkspaceTsdk": true
+	}
+}
