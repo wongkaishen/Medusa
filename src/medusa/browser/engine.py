@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from typing import Any
 
 from playwright.async_api import async_playwright, Browser, Page
@@ -35,7 +36,14 @@ _DOM_SNAPSHOT_JS = """() => {
 
 
 class BrowserEngine:
-    """Async context manager wrapping a Playwright Chromium browser."""
+    """Async context manager wrapping a Playwright Chromium browser.
+
+    navigate() runs three auto-recovery steps in order:
+      1. Login bypass  — injects harvested browser cookies when a login wall is detected.
+      2. CAPTCHA solve — calls CapSolver API (CAPSOLVER_API_KEY) up to 3 times.
+         Raises CaptchaManualRequired if all attempts fail; callers should catch
+         this and surface captcha_manual.CaptchaManualScreen to the user.
+    """
 
     def __init__(self, *, headless: bool = True, stealth: bool = True):
         self.headless = headless
@@ -59,21 +67,29 @@ class BrowserEngine:
         if self._playwright:
             await self._playwright.stop()
 
-    async def navigate(self, url: str, *, timeout: int = 30_000, bypass_login: bool = True) -> None:
-        """Navigate to *url*.
+    async def navigate(
+        self,
+        url: str,
+        *,
+        timeout: int = 30_000,
+        bypass_login: bool = True,
+        solve_captcha: bool = True,
+    ) -> None:
+        """Navigate to *url* with optional login bypass and CAPTCHA auto-solving.
 
-        When *bypass_login* is True (default), automatically detects a login
-        page after loading and attempts to bypass it by injecting the user's
-        live browser cookies via browser-cookie3 before reloading.
+        Args:
+            bypass_login:  Harvest the user's browser cookies and inject them when
+                           a login page is detected (requires browser-cookie3).
+            solve_captcha: Call CapSolver API to solve any CAPTCHA widget present.
+                           Reads CAPSOLVER_API_KEY from the environment.
+                           Raises CaptchaManualRequired after 3 failed attempts.
         """
         await self.page.goto(url, wait_until="domcontentloaded", timeout=timeout)
 
+        # Step 1 — login bypass via harvested browser cookies
         if bypass_login:
             from medusa.browser.cookie_jar import (
-                base_domain,
-                harvest_cookies,
-                inject_and_reload,
-                is_login_page,
+                base_domain, harvest_cookies, inject_and_reload, is_login_page,
             )
             if await is_login_page(self.page):
                 domain = base_domain(url)
@@ -83,6 +99,17 @@ class BrowserEngine:
                     await inject_and_reload(self.page, cookies)
                 else:
                     log.warning("No cookies harvested for %s; login page remains", domain)
+
+        # Step 2 — CAPTCHA auto-solve
+        if solve_captcha:
+            api_key = os.getenv("CAPSOLVER_API_KEY", "").strip()
+            if api_key:
+                from medusa.browser.captcha import solve
+                # CaptchaManualRequired propagates to the caller when all retries
+                # are exhausted — surface captcha_manual.CaptchaManualScreen there.
+                await solve(self.page, api_key)
+            else:
+                log.debug("CAPSOLVER_API_KEY not set; skipping CAPTCHA auto-solve")
 
     async def dom_snapshot(self) -> str:
         """Return a compact numbered list of visible interactive elements."""
