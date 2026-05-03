@@ -1,10 +1,12 @@
 """Playwright browser engine with optional stealth patching."""
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from playwright.async_api import async_playwright, Browser, Page
 
+log = logging.getLogger(__name__)
 
 # JS that collects visible interactive elements into a compact list.
 _DOM_SNAPSHOT_JS = """() => {
@@ -57,8 +59,30 @@ class BrowserEngine:
         if self._playwright:
             await self._playwright.stop()
 
-    async def navigate(self, url: str, *, timeout: int = 30_000) -> None:
+    async def navigate(self, url: str, *, timeout: int = 30_000, bypass_login: bool = True) -> None:
+        """Navigate to *url*.
+
+        When *bypass_login* is True (default), automatically detects a login
+        page after loading and attempts to bypass it by injecting the user's
+        live browser cookies via browser-cookie3 before reloading.
+        """
         await self.page.goto(url, wait_until="domcontentloaded", timeout=timeout)
+
+        if bypass_login:
+            from medusa.browser.cookie_jar import (
+                base_domain,
+                harvest_cookies,
+                inject_and_reload,
+                is_login_page,
+            )
+            if await is_login_page(self.page):
+                domain = base_domain(url)
+                log.info("Login page detected on %s — harvesting cookies for %s", url, domain)
+                cookies = harvest_cookies(domain)
+                if cookies:
+                    await inject_and_reload(self.page, cookies)
+                else:
+                    log.warning("No cookies harvested for %s; login page remains", domain)
 
     async def dom_snapshot(self) -> str:
         """Return a compact numbered list of visible interactive elements."""
