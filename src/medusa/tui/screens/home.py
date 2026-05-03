@@ -62,3 +62,6 @@ class HomeScreen(Screen):
 
     def action_go_config(self) -> None:
         self.app.push_screen("config_view")
+
+    def action_quit(self) -> None:
+        self.app.exit()
