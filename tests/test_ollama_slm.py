@@ -1,15 +1,20 @@
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
 from medusa.models.ollama_slm import OllamaSlm
 
 
+def _mock_response(text: str) -> MagicMock:
+    """Return a mock that mimics ollama>=0.4 GenerateResponse (attribute access)."""
+    return MagicMock(response=text)
+
+
 @patch("medusa.models.ollama_slm.ollama")
 def test_classify_calls_ollama_generate(mock_ollama):
-    mock_ollama.Client.return_value.generate.return_value = {
-        "response": '{"verdict": "flag", "confidence": 0.9, "reason": "newsletter"}'
-    }
+    mock_ollama.Client.return_value.generate.return_value = _mock_response(
+        '{"verdict": "flag", "confidence": 0.9, "reason": "newsletter"}'
+    )
     slm = OllamaSlm(model="gemma3:4b", base_url="http://localhost:11434")
     result = slm.classify("classify me")
     assert "flag" in result
@@ -17,7 +22,7 @@ def test_classify_calls_ollama_generate(mock_ollama):
 
 @patch("medusa.models.ollama_slm.ollama")
 def test_classify_passes_format_json(mock_ollama):
-    mock_ollama.Client.return_value.generate.return_value = {"response": "{}"}
+    mock_ollama.Client.return_value.generate.return_value = _mock_response("{}")
     slm = OllamaSlm(model="gemma3:4b", base_url="http://localhost:11434")
     slm.classify("p")
     call = mock_ollama.Client.return_value.generate.call_args
@@ -26,7 +31,7 @@ def test_classify_passes_format_json(mock_ollama):
 
 @patch("medusa.models.ollama_slm.ollama")
 def test_classify_low_temperature(mock_ollama):
-    mock_ollama.Client.return_value.generate.return_value = {"response": "{}"}
+    mock_ollama.Client.return_value.generate.return_value = _mock_response("{}")
     slm = OllamaSlm(model="gemma3:4b", base_url="http://localhost:11434")
     slm.classify("p")
     call = mock_ollama.Client.return_value.generate.call_args

@@ -49,14 +49,16 @@ GMAIL_TOOLS: list[Tool] = [
     Tool(
         name="move_to_label",
         description=(
-            "Move a Gmail message to the Unsubscribe label. "
-            "Removes from INBOX and adds the Unsubscribe label."
+            "Move a Gmail message out of INBOX and into a label. "
+            "Use 'email_unsub' for RFC 8058 one-click unsubscribable senders, "
+            "'web_unsub' for senders requiring manual website unsubscription, "
+            "or 'Unsubscribe' for the generic bucket."
         ),
         input_schema={
             "type": "object",
             "properties": {
                 "message_id": {"type": "string"},
-                "label": {"type": "string", "enum": ["Unsubscribe"]},
+                "label": {"type": "string", "enum": ["Unsubscribe", "email_unsub", "web_unsub"]},
             },
             "required": ["message_id", "label"],
             "additionalProperties": False,

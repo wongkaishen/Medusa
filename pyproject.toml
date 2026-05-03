@@ -27,6 +27,9 @@ dependencies = [
   "requests>=2.31",
   "textual>=0.80",
   "tomlkit>=0.13",
+  "python-dotenv>=1.0",
+  "playwright>=1.40",
+  "playwright-stealth>=1.0",
 ]
 
 [project.optional-dependencies]

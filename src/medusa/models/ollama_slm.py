@@ -24,4 +24,4 @@ class OllamaSlm(SlmProvider):
             format="json",
             options=opts,
         )
-        return resp["response"]
+        return resp.response

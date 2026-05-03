@@ -21,9 +21,11 @@ def test_dry_run_smoke(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
 
     state_dir = tmp_path / "state"
+    # TOML literal strings (single-quoted) don't interpret backslashes, making
+    # Windows paths safe to embed directly without escaping.
     (tmp_path / "medusa.toml").write_text(
-        f'[paths]\nstate_dir = "{state_dir}"\n'
-        '[caps]\nmax_writes_per_run = 5\n'
+        f"[paths]\nstate_dir = '{state_dir}'\n"
+        "[caps]\nmax_writes_per_run = 5\n"
     )
 
     Vault(state_dir / "credentials.json").store({

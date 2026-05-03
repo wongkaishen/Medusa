@@ -130,7 +130,8 @@ class Gateway:
                 )
 
         # 3. Label allowlist (defence-in-depth -- schema already enforces)
-        if tool_name == "move_to_label" and args["label"] != "Unsubscribe":
+        _ALLOWED_LABELS = frozenset({"Unsubscribe", "email_unsub", "web_unsub"})
+        if tool_name == "move_to_label" and args["label"] not in _ALLOWED_LABELS:
             raise LabelNotAllowed(args["label"])
 
         # 4. RFC 8058 URI must have been observed in the message's headers

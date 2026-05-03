@@ -25,6 +25,8 @@ def test_load_config_reads_toml(tmp_path, monkeypatch):
 
 
 def test_state_dir_expands_user(tmp_path, monkeypatch):
+    # expanduser() uses HOME on POSIX, USERPROFILE on Windows — set both.
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     cfg = load_config()
     assert str(cfg.paths.state_dir).startswith(str(tmp_path))

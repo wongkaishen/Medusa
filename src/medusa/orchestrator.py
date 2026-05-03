@@ -96,6 +96,8 @@ class Orchestrator:
             "rfc8058_posted": 0,
             "rfc8058_2xx": 0,
             "rfc8058_failed": 0,
+            "email_unsub_labeled": 0,
+            "web_unsub_labeled": 0,
             "write_capped": 0,
             "failed": 0,
             "skipped_dup": 0,
@@ -108,6 +110,17 @@ class Orchestrator:
         if out.get("is_error"):
             return {"_error": out["content"][0]["text"]}
         return json.loads(out["content"][0]["text"])
+
+    @staticmethod
+    def _unsub_label(msg: Message) -> str:
+        """Return 'email_unsub' if the message supports RFC 8058 one-click POST, else 'web_unsub'."""
+        if (
+            msg.list_unsubscribe_post
+            and msg.list_unsubscribe_post.strip() == "List-Unsubscribe=One-Click"
+            and _HTTPS_URI_RE.search(msg.list_unsubscribe or "")
+        ):
+            return "email_unsub"
+        return "web_unsub"
 
     @staticmethod
     def _extract_https_uri(raw: str) -> str | None:
@@ -248,12 +261,15 @@ class Orchestrator:
                     )
                     self._stats["trashed"] += 1
                 else:
+                    msg = by_id.get(mid)
+                    label = self._unsub_label(msg) if msg else "web_unsub"
                     self.gateway.call(
                         "move_to_label",
-                        {"message_id": mid, "label": "Unsubscribe"},
+                        {"message_id": mid, "label": label},
                         run_state=self.run_state,
                     )
                     self._stats["moved"] += 1
+                    self._stats[f"{label}_labeled"] += 1
                 self.writer.append_commit({"id": mid, "action": action_name, "ok": True})
                 self.reporter.on_commit_result(msg_id=mid, ok=True, reason=None)
             except WriteCapExceeded as e:
