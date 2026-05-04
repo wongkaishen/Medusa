@@ -59,3 +59,9 @@ class RunErrorEvent:
 @dataclass
 class LogEvent:
     text: str
+
+
+@dataclass
+class BrowserLogEvent:
+    msg_id: str
+    text: str

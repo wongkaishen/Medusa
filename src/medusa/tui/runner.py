@@ -25,6 +25,7 @@ from medusa.orchestrator import Orchestrator, OrchestratorOptions, StageReporter
 from medusa.runs.writer import RunWriter
 from medusa.shim_client import ShimClient
 from medusa.tui.events import (
+    BrowserLogEvent,
     ClassificationEvent,
     CommitResultEvent,
     LogEvent,
@@ -80,6 +81,9 @@ class _QueueReporter(StageReporter):
 
     def on_commit_result(self, *, msg_id, ok, reason):
         self._put(CommitResultEvent(msg_id=msg_id, ok=ok, reason=reason))
+
+    def on_browser_log(self, *, msg_id, text):
+        self._put(BrowserLogEvent(msg_id=msg_id, text=text))
 
     def on_run_complete(self, stats):
         self._put(RunCompleteEvent(stats=stats))

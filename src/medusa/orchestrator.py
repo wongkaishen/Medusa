@@ -29,6 +29,7 @@ class StageReporter(Protocol):
     def on_validation_complete(self, validation: ValidationResult,
                                queue: list[ValidatorRow]) -> None: ...
     def on_commit_result(self, *, msg_id: str, ok: bool, reason: str | None) -> None: ...
+    def on_browser_log(self, *, msg_id: str, text: str) -> None: ...
     def on_run_complete(self, stats: dict) -> None: ...
 
 
@@ -39,6 +40,7 @@ class _NullReporter:
     def on_validation_batch(self, **kw): pass
     def on_validation_complete(self, validation, queue): pass
     def on_commit_result(self, **kw): pass
+    def on_browser_log(self, **kw): pass
     def on_run_complete(self, stats): pass
 
 
@@ -101,6 +103,9 @@ class Orchestrator:
             "write_capped": 0,
             "failed": 0,
             "skipped_dup": 0,
+            "browser_unsub_attempted": 0,
+            "browser_unsub_ok": 0,
+            "browser_unsub_failed": 0,
         }
 
     # ----- helpers -----
@@ -126,6 +131,15 @@ class Orchestrator:
     def _extract_https_uri(raw: str) -> str | None:
         m = _HTTPS_URI_RE.search(raw or "")
         return m.group(1) if m else None
+
+    @staticmethod
+    def _web_unsub_url(msg: Message) -> str | None:
+        """Best available clickable unsubscribe URL for *msg*, or None."""
+        if msg.body_unsub_uri:
+            return msg.body_unsub_uri
+        if msg.list_unsubscribe:
+            return Orchestrator._extract_https_uri(msg.list_unsubscribe)
+        return None
 
     def _record_unsub_uri(
         self, msg_id: str, list_unsub: str | None, list_unsub_post: str | None
@@ -252,6 +266,7 @@ class Orchestrator:
         is_trash = self.options.action == "trash"
         action_name = "trash" if is_trash else "move"
         for mid in approved_ids:
+            applied_label: str | None = None
             try:
                 if is_trash:
                     self.gateway.call(
@@ -262,14 +277,14 @@ class Orchestrator:
                     self._stats["trashed"] += 1
                 else:
                     msg = by_id.get(mid)
-                    label = self._unsub_label(msg) if msg else "web_unsub"
+                    applied_label = self._unsub_label(msg) if msg else "web_unsub"
                     self.gateway.call(
                         "move_to_label",
-                        {"message_id": mid, "label": label},
+                        {"message_id": mid, "label": applied_label},
                         run_state=self.run_state,
                     )
                     self._stats["moved"] += 1
-                    self._stats[f"{label}_labeled"] += 1
+                    self._stats[f"{applied_label}_labeled"] += 1
                 self.writer.append_commit({"id": mid, "action": action_name, "ok": True})
                 self.reporter.on_commit_result(msg_id=mid, ok=True, reason=None)
             except WriteCapExceeded as e:
@@ -294,6 +309,11 @@ class Orchestrator:
                     uri = self._extract_https_uri(msg.list_unsubscribe)
                     if uri:
                         self._do_rfc8058_post(mid, uri)
+            if applied_label == "web_unsub":
+                msg = by_id.get(mid)
+                url = self._web_unsub_url(msg) if msg else None
+                if url:
+                    self._do_web_unsub(mid, url)
 
     def _do_rfc8058_post(self, mid: str, uri: str) -> None:
         try:
@@ -334,6 +354,24 @@ class Orchestrator:
             else "rfc8058_unknown"
         )
         self.reporter.on_commit_result(msg_id=mid, ok=ok, reason=reason)
+
+    def _do_web_unsub(self, mid: str, url: str) -> None:
+        """Drive Playwright to the web-unsubscribe URL for *mid* and log progress."""
+        from medusa.browser.unsub_navigator import run_web_unsub
+
+        self._stats["browser_unsub_attempted"] += 1
+
+        def _log(text: str) -> None:
+            self.reporter.on_browser_log(msg_id=mid, text=text)
+
+        ok, detail = run_web_unsub(url, _log)
+        if ok:
+            self._stats["browser_unsub_ok"] += 1
+        else:
+            self._stats["browser_unsub_failed"] += 1
+        self.writer.append_commit({
+            "id": mid, "action": "browser_unsub", "ok": ok, "detail": detail,
+        })
 
     # ----- top-level run -----
 

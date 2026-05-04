@@ -11,6 +11,7 @@ from textual.screen import Screen
 from textual.widgets import Footer, Header, Log, Static
 
 from medusa.tui.events import (
+    BrowserLogEvent,
     ClassificationEvent,
     CommitResultEvent,
     LogEvent,
@@ -137,5 +138,7 @@ class DashboardScreen(Screen):
             self.query_one("#dash-title", Static).update(
                 f"[b red]Run failed:[/b red] {event.error}"
             )
+        elif isinstance(event, BrowserLogEvent):
+            log.write_line(f"[browser] …{event.msg_id[-6:]} {event.text}")
         elif isinstance(event, LogEvent):
             log.write_line(event.text)
